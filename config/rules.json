@@ -1,0 +1,21 @@
+{
+  "brandPattern": "\\b(acefon|acefoe|acfone|ace[ -]fone?\\b|ace[ -]?phone?s?\\b|servetel)",
+  "blogPattern": "^/blog(/.*)?$",
+  "organicChannel": "Organic Search",
+  "siteHost": "www.acefone.com",
+  "aiPlatforms": {
+    "ChatGPT": "^((.*\\.)?chatgpt\\.com|(.*\\.)?openai\\.com|chatgpt|openai)$",
+    "Gemini": "^((.*\\.)?gemini\\.google\\.com|(.*\\.)?gemini\\.google|bard\\.google\\.com|gemini)$",
+    "Perplexity": "^((.*\\.)?perplexity\\.ai|perplexity)$",
+    "Claude": "^((.*\\.)?claude\\.ai|claude)$",
+    "Copilot": "^((.*\\.)?copilot\\.com|copilot\\.microsoft\\.com|copilot)$"
+  },
+  "legacyChatgptPattern": "^((.*\\.)?chatgpt\\.com|(.*\\.)?openai\\.com)$",
+  "breakdownLimits": {
+    "query": 1000,
+    "page": 500,
+    "device": 10,
+    "country": 50
+  },
+  "historyMonths": 15
+}

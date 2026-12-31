@@ -1,0 +1,160 @@
+name: Weekly data update
+
+# NOT ACTIVE. Three things must happen before this can do anything:
+#   1. The repository variable AUTOMATION_ENABLED is set to "true". Until then every run is skipped.
+#   2. The secrets listed in docs/production.md exist.
+#   3. The two "schedule" lines below are uncommented. Until then it only starts by hand.
+on:
+  # schedule:
+  #   - cron: "30 0 * * 2" # Tuesday 6:00 AM IST (00:30 UTC)
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Update both spreadsheets and the dashboard. Off means collect and check only.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A second run waits for the first; one is never stopped half-way through publishing.
+concurrency:
+  group: weekly-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: vars.AUTOMATION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    defaults:
+      run:
+        shell: bash # Stops at the first failure, also inside a pipe.
+    env:
+      PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+      # Search Console and GA4 use the OAuth sign-in. The service account is for the spreadsheets only.
+      GOOGLE_READ_AUTH: oauth
+      GSC_PROPERTY: ${{ secrets.GSC_PROPERTY }}
+      GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+      RAW_DATA_SPREADSHEET_ID: ${{ secrets.RAW_DATA_SPREADSHEET_ID }}
+      PERFORMANCE_REPORT_SPREADSHEET_ID: ${{ secrets.PERFORMANCE_REPORT_SPREADSHEET_ID }}
+      # Only used to refuse writing to them.
+      KEYWORD_REFERENCE_SPREADSHEET_ID: ${{ secrets.KEYWORD_REFERENCE_SPREADSHEET_ID }}
+      PAGES_REFERENCE_SPREADSHEET_ID: ${{ secrets.PAGES_REFERENCE_SPREADSHEET_ID }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      STATE_KV_NAMESPACE_ID: ${{ secrets.STATE_KV_NAMESPACE_ID }}
+      SNAPSHOT_KV_NAMESPACE_ID: ${{ secrets.SNAPSHOT_KV_NAMESPACE_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Place the service account key outside the project
+        env:
+          KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/service-account.json"
+          echo "GOOGLE_SERVICE_ACCOUNT_PATH=$RUNNER_TEMP/service-account.json" >> "$GITHUB_ENV"
+
+      # An expired or withdrawn sign-in stops here, before any data is touched.
+      - name: Check the Google sign-in
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+        run: npm run auth:check
+      - name: Check both spreadsheets can be opened
+        run: npm run verify:sheets
+
+      - name: Restore the state of the last successful run
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx wrangler kv key get state.tgz --namespace-id "$STATE_KV_NAMESPACE_ID" --remote > "$RUNNER_TEMP/state.tgz"
+          tar -xzf "$RUNNER_TEMP/state.tgz"
+          test -s data/state/plan.json # Never start from nothing: that would collect the whole history again.
+
+      # Finished requests are saved, so another attempt continues where the last one stopped.
+      # Exit code 2 means the sign-in ended, which no further attempt can fix.
+      - name: Collect new finalized dates and seven days of revisions
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+        run: |
+          for attempt in 1 2 3; do
+            code=0
+            npm run extract -- --weekly || code=$?
+            [ "$code" = 0 ] && exit 0
+            [ "$code" = 2 ] && exit 2
+            [ "$attempt" = 3 ] || sleep $((attempt * 120))
+          done
+          exit 1
+
+      - name: Build and validate every table and the snapshot
+        run: npm run build:data
+      - name: Compare with the snapshot clients see now
+        run: npm run check:release
+
+      - name: Update both spreadsheets, reading every cell back before the swap
+        if: env.PUBLISH == 'true'
+        run: npm run publish:sheets -- --confirm
+
+      # Files first, checked, then the manifest that makes them visible. Until that last line, and after any
+      # failure, clients keep seeing the snapshot before.
+      - name: Release the snapshot to the dashboard
+        if: env.PUBLISH == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npm run release:snapshot
+          store=(--namespace-id "$SNAPSHOT_KV_NAMESPACE_ID" --remote)
+          version=$(node -p 'require("./release/manifest.json").version')
+          npx wrangler kv bulk put release/files.json "${store[@]}"
+          npx wrangler kv key get "snapshots/$version/manifest.json" "${store[@]}" | cmp - release/manifest.json
+          npx wrangler kv key put snapshots/manifest.json --path release/manifest.json "${store[@]}"
+
+      # Tidying up may fail without harm; the next run does it again.
+      - name: Remove snapshots older than the previous one
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          store=(--namespace-id "$SNAPSHOT_KV_NAMESPACE_ID" --remote)
+          npx wrangler kv key list --prefix snapshots/ "${store[@]}" > release/stored.json
+          npm run release:snapshot -- --expired release/stored.json
+          [ "$(cat release/expired.json)" = "[]" ] || npx wrangler kv bulk delete release/expired.json --force "${store[@]}"
+
+      - name: Save the state for next week
+        if: env.PUBLISH == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npm run check:release -- --done
+          tar -czf "$RUNNER_TEMP/new-state.tgz" data/raw data/state data/reference
+          for key in "state-$(date -u +%F).tgz" state.tgz; do
+            npx wrangler kv key put "$key" --path "$RUNNER_TEMP/new-state.tgz" --namespace-id "$STATE_KV_NAMESPACE_ID" --remote
+          done
+
+      - name: Keep the replaced spreadsheet tabs for a rollback
+        if: always() && hashFiles('data/backups/*.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spreadsheet-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: data/backups/*.json
+          retention-days: 30
+      - name: Say what happened
+        if: failure()
+        run: echo "**Update failed.** The step marked red shows why. A step before the spreadsheets changes nothing clients see. If the Google sign-in ended, sign in again and update the secret first. Then run the workflow again; it starts from the last good state." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/service-account.json"

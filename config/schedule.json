@@ -1,0 +1,6 @@
+{
+  "enabled": false,
+  "timeZone": "UTC",
+  "jobs": [{ "name": "Weekly", "when": "Tuesday, 6:00 AM IST", "cron": "30 0 * * 2" }],
+  "retention": { "months": 15, "enabled": false }
+}

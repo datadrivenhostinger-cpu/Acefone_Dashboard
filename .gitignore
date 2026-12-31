@@ -1,0 +1,36 @@
+credentials/
+.env
+.env.*
+!.env.example
+tokens/
+data/
+snapshots/
+node_modules/
+.next/
+.open-next/
+.wrangler/
+.dev.vars*
+
+# weekly state bundles and prepared releases (private data)
+*.tgz
+/release/
+
+# credentials, in case they are ever placed outside credentials/
+oauth-client*.json
+service-account*.json
+client_secret*.json
+*.pem
+*.p12
+*google-oauth*.json
+
+# logs
+logs/
+*.log
+
+# generated
+*.tsbuildinfo
+next-env.d.ts
+
+# design references (show another client's data)
+/reference/
+/references/

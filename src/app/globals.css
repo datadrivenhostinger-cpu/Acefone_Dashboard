@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+/* Acefone design tokens. Components use these names, never raw colours. */
+@theme inline {
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
+  --color-canvas: #f5f7fc;
+  --color-line: #e2e8f0;
+  --color-line-strong: #cbd5e1;
+  --color-ink: #14213d;
+  --color-body: #334155;
+  --color-muted: #64748b;
+  --color-brand: #0036d9;
+  --color-brand-2: #184ce9;
+  --color-tint: #eef3ff;
+  /* Acefone green and red. The text shade of green is darker so small type stays readable on white. */
+  --color-good: #00ab40;
+  --color-good-ink: #007a2e;
+  --color-good-tint: #e6f7ec;
+  --color-bad: #c40520;
+  --color-bad-tint: #fdecee;
+  --color-warn: #8a5a00;
+  --color-warn-tint: #fff7e6;
+  --shadow-card: 0 1px 2px rgb(20 33 61 / 0.05), 0 4px 14px -6px rgb(20 33 61 / 0.08);
+  --shadow-pop: 0 10px 28px -8px rgb(20 33 61 / 0.22);
+}
+
+:root {
+  color-scheme: light;
+  interpolate-size: allow-keywords;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-body);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+@layer base {
+  button,
+  summary,
+  select {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 220ms ease,
+      content-visibility 220ms allow-discrete;
+  }
+  details[open]::details-content {
+    height: auto;
+  }
+}
+
+@layer components {
+  .control {
+    @apply inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-white px-3 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-line-strong hover:bg-tint disabled:opacity-50;
+  }
+  .menu {
+    @apply absolute right-0 top-11 z-30 min-w-60 rounded-xl border border-line bg-white p-1.5 shadow-pop;
+    animation: rise 160ms ease-out;
+  }
+  .menu-item {
+    @apply flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-body transition-colors duration-150 hover:bg-tint hover:text-ink;
+  }
+  .panel {
+    @apply relative min-w-0 rounded-xl bg-white shadow-card;
+  }
+  /* A panel that slides in from the right, or up from the bottom on a phone. */
+  .drawer {
+    @apply fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-[560px] bg-white text-body shadow-pop outline-none;
+    transform: translateX(100%);
+    transition:
+      transform 220ms ease-out,
+      overlay 220ms allow-discrete,
+      display 220ms allow-discrete;
+  }
+  .drawer[open] {
+    transform: none;
+  }
+  .drawer::backdrop {
+    background: rgb(20 33 61 / 0);
+    transition:
+      background 220ms ease-out,
+      overlay 220ms allow-discrete,
+      display 220ms allow-discrete;
+  }
+  .drawer[open]::backdrop {
+    background: rgb(20 33 61 / 0.4);
+  }
+  @starting-style {
+    .drawer[open] {
+      transform: translateX(100%);
+    }
+    .drawer[open]::backdrop {
+      background: rgb(20 33 61 / 0);
+    }
+  }
+  @media (width < 640px) {
+    .drawer {
+      @apply inset-x-0 top-auto bottom-0 h-[92dvh] max-w-none rounded-t-2xl;
+      transform: translateY(100%);
+    }
+    @starting-style {
+      .drawer[open] {
+        transform: translateY(100%);
+      }
+    }
+  }
+  /* New content: a short fade with a small movement. */
+  .rise {
+    animation: rise 220ms ease-out;
+  }
+  .fade {
+    animation: fade 220ms ease-out;
+  }
+  /* Appears only if loading takes long enough to notice. */
+  .skeleton {
+    animation:
+      fade 200ms ease-out 150ms backwards,
+      pulse 1.6s ease-in-out 350ms infinite;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::details-content {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "name": "acefone-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "auth": "tsx scripts/auth.ts",
+    "verify:gsc": "tsx scripts/verify-gsc.ts",
+    "verify:ga4": "tsx scripts/verify-ga4.ts",
+    "verify:sheets": "tsx scripts/verify-sheets.ts",
+    "verify:sheets-write": "tsx scripts/verify-sheets-write.ts",
+    "extract:references": "tsx scripts/extract-references.ts",
+    "extract": "tsx scripts/extract.ts",
+    "build:data": "tsx scripts/build-data.ts",
+    "build:index": "tsx scripts/build-index.ts",
+    "verify:data": "tsx scripts/verify-data.ts",
+    "auth:check": "tsx scripts/check-auth.ts",
+    "auth:copy": "tsx scripts/copy-secret.ts",
+    "check:release": "tsx scripts/check-release.ts",
+    "release:snapshot": "tsx scripts/release-snapshot.ts",
+    "publish:sheets": "tsx scripts/publish.ts",
+    "verify:history": "tsx scripts/verify-history.ts",
+    "verify:client": "tsx scripts/verify-client.ts",
+    "verify:keywords": "tsx scripts/verify-keywords.ts"
+  },
+  "dependencies": {
+    "@googleapis/analyticsadmin": "^22.0.2",
+    "@googleapis/analyticsdata": "^10.1.1",
+    "@googleapis/searchconsole": "^11.1.0",
+    "@googleapis/sheets": "^18.3.0",
+    "google-auth-library": "^11.3.1",
+    "jose": "6.3.1",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "1.21.2",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "wrangler": "4.177.0"
+  }
+}
